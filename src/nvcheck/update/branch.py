@@ -39,7 +39,7 @@ def to_https_url(url: str) -> str:
 
 
 async def create_branch(
-    repo_dir: Path, pkg_dir: Path, branch: str, newver: str, *, gh_token: str
+    repo_dir: Path, pkg_dir: Path, branch: str, newver: str, msg: str, *, gh_token: str
 ) -> None:
     original_repo = pygit2.Repository(str(repo_dir))
     origin = original_repo.remotes["origin"]
@@ -80,7 +80,7 @@ async def create_branch(
             repo.head.name,
             repo.default_signature,
             repo.default_signature,
-            f"v{newver}",
+            msg,
             tree,
             [parent],
         )

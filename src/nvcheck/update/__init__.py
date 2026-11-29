@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from typing import TypeVar
 
     from githubkit.auth.token import TokenAuthStrategy
-    from githubkit.rest import PullRequestSimple, ValidationError
+    from githubkit_schemas.latest.models import PullRequestSimple, ValidationError
     from nvchecker.util import RichResult
 
     T = TypeVar("T")
@@ -121,8 +121,11 @@ class Updater:
             if len(errors) != 1 or errors[0].code != "already_exists":
                 raise
 
+        title = f"chore: update package {name} from {oldver} to {new.version}"
         pr = self.find_pr(labels={label})
-        branch = await self.create_branch(name, new.version)
+        branch = await self.create_branch(
+            name, new.version, title, None if pr is None else pr.head.ref
+        )
         logger.info(
             "Creating PR" if pr is None else "Updating PR",
             package=name,
@@ -134,17 +137,19 @@ class Updater:
             if pr is None
             else partial(self.gh_client.rest.pulls.async_update, pull_number=pr.number)
         )
-        title = f"Update package {name} from {oldver} to {new.version}"
         data = PrUpdateable(title=title, base="main", body=msg)
         pr = (await do_req(**COMMON_ARGS, **data)).parsed_data
         await self.gh_client.rest.issues.async_add_labels(
             **COMMON_ARGS, issue_number=pr.number, labels=[label]
         )
 
-    async def create_branch(self, name: str, newver: str) -> str:
-        branch = f"update-{name}-to-{newver}"
+    async def create_branch(
+        self, name: str, newver: str, msg: str, branch: str | None = None
+    ) -> str:
+        # an existing PR’s head can’t be changed, so reuse its branch
+        branch = branch or f"update-{name}"
         token = self.gh_client.auth.token
         await create_branch(
-            self.repo_dir, self.pkgs_dir / name, branch, newver, gh_token=token
+            self.repo_dir, self.pkgs_dir / name, branch, newver, msg, gh_token=token
         )
         return branch

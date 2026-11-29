@@ -1,6 +1,6 @@
 pkgbase = python-plotnine
 	pkgdesc = A grammar of graphics for python
-	pkgver = 0.15.7
+	pkgver = 0.15.9
 	pkgrel = 1
 	url = https://github.com/has2k1/plotnine
 	arch = any
@@ -22,7 +22,7 @@ pkgbase = python-plotnine
 	optdepends = python-scikit-learn: gaussian process smoothing, kernel density implementation
 	optdepends = python-scikit-misc: loess smoothing
 	optdepends = python-shapely: Manipulation and analysis of geometric objects in the Cartesian plane
-	source = https://files.pythonhosted.org/packages/source/p/plotnine/plotnine-0.15.7.tar.gz
-	sha256sums = 6e578bdd93c7ba12ce495dcdeaf8651f8e4ccdceb0c85b94c8195566d709c2a0
+	source = https://files.pythonhosted.org/packages/source/p/plotnine/plotnine-0.15.9.tar.gz
+	sha256sums = 1e128aea448944e26130ec595b36fb3f8711215cc0a1b8d75612e4887566e0d2
 
 pkgname = python-plotnine
