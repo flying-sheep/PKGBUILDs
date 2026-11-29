@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import TypeVar
 
+    from githubkit.auth.token import TokenAuthStrategy
     from githubkit_schemas.latest.models import PullRequestSimple, ValidationError
     from nvchecker.util import RichResult
 
@@ -66,7 +67,7 @@ class Updater:
     repo_dir: Path
     pkgs_dir: Path
     _: KW_ONLY
-    gh_client: GitHub
+    gh_client: GitHub[TokenAuthStrategy]
     http_client: AsyncClient = field(default_factory=lambda: AsyncClient(http2=True))
     known_prs: MutableSequence[PullRequestSimple] = field(default_factory=list)
 
@@ -147,5 +148,8 @@ class Updater:
     ) -> str:
         # an existing PR’s head can’t be changed, so reuse its branch
         branch = branch or f"update-{name}"
-        await create_branch(self.repo_dir, self.pkgs_dir / name, branch, newver, msg)
+        token = self.gh_client.auth.token
+        await create_branch(
+            self.repo_dir, self.pkgs_dir / name, branch, newver, msg, gh_token=token
+        )
         return branch

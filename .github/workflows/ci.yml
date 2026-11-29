@@ -38,3 +38,11 @@ jobs:
           verbose: true
           job-summary: true
           emoji: false
+  check:
+    needs:
+      - linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: re-actors/alls-green@v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
