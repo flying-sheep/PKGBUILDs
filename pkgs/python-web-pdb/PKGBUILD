@@ -12,7 +12,7 @@ depends=(python)
 #checkdepends=(python-selenium)
 makedepends=(python-setuptools python-build python-installer python-wheel)
 source=("https://files.pythonhosted.org/packages/source/${_name::1}/$_name/${_name//-/_}-$pkgver.tar.gz")
-sha256sums=('cc8169d5b0edfd6090029bc7452a2928786dbcad9dc9f228e8eb45351b88f6e9')
+sha256sums=('7d0bf3e5a844780450d02969d72d9ddfd8b514d7d0393babd6dd53c8b746b6e4')
 
 build() {
 	cd "$_name-$pkgver"
