@@ -10,13 +10,21 @@ permissions: {}
 jobs:
   nvcheck:
     runs-on: ubuntu-latest
+    container:
+      image: archlinux # zizmor: ignore[unpinned-images]
     steps:
+      # pyalpm needs libalpm; nvcheck calls makepkg and updpkgsums (pacman-contrib)
+      - run: pacman -Syu --noconfirm git base-devel pacman-contrib
       - uses: actions/checkout@v7.0.1
         with: { fetch-depth: 0, filter: blob:none, persist-credentials: false }
+      - name: Create unprivileged user # makepkg refuses to run as root
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
       - name: Configure git identity
         run: |
-          git config --global user.name "spencer-hobson[bot]"
-          git config --global user.email "149329160+spencer-hobson[bot]@users.noreply.github.com"
+          runuser -u builder -- git config --global user.name "spencer-hobson[bot]"
+          runuser -u builder -- git config --global user.email "149329160+spencer-hobson[bot]@users.noreply.github.com"
       - name: Generate app token
         id: app-token
         uses: actions/create-github-app-token@v3.4.0
@@ -33,6 +41,6 @@ jobs:
         with:
           cache-dependency-path: pyproject.toml
       - run: uv pip install --system -e .
-      - run: nvcheck
+      - run: runuser -u builder -- nvcheck
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
