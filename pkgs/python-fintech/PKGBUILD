@@ -10,6 +10,11 @@ url="https://www.joonis.de/en/$_name/"
 license=('custom:restricted use')
 _pyminor=14
 depends=("python>=3.$_pyminor" "python<3.$((_pyminor + 1))" python-lxml python-cryptography python-certifi python-fpdf2 python-defusedxml)
+optdepends=(
+  'python-pypdf: fintech.invoicing'
+  'python-qrcode: fintech.invoicing'
+  'python-factur-x: fintech.invoicing'
+)
 makedepends=(python-installer)
 _wheel="${_name/-/_}-$pkgver-cp3$_pyminor-none-any.whl"
 source=("https://files.pythonhosted.org/packages/cp3$_pyminor/${_name::1}/$_name/$_wheel")
