@@ -11,15 +11,15 @@ repos:
       - id: check-merge-conflict
       - id: detect-private-key
   - repo: https://github.com/biomejs/pre-commit
-    rev: v2.6.7
+    rev: v2.6.8
     hooks:
       - id: biome-format
   - repo: https://github.com/jolars/panache-pre-commit
-    rev: v3.18.0
+    rev: v3.19.0
     hooks:
       - id: panache-format
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.5
+    rev: v0.17.6
     hooks:
       - id: ruff
         args: ["--fix"]
@@ -30,11 +30,11 @@ repos:
       - id: taplo-format
         exclude: ^pyproject[.]toml$
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: v2.30.6
+    rev: v2.31.2
     hooks:
       - id: pyproject-fmt
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.32.0
+    rev: v1.33.0
     hooks:
       - id: zizmor
         args: [--no-progress, --fix]
