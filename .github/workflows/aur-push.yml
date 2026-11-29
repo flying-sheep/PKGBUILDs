@@ -1,0 +1,62 @@
+name: Push to AUR
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "pkgs/**"
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: aur-push
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    # skip the merge commit created by `git subtree push --rejoin`
+    if: ${{ !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          permission-contents: write
+          client-id: ${{ secrets.NVCHECK_APP_ID }}
+          private-key: ${{ secrets.NVCHECK_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: true # needed to push the rejoin commit
+      - name: Configure git and SSH
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          git config user.name "spencer-hobson[bot]"
+          git config user.email "149329160+spencer-hobson[bot]@users.noreply.github.com"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          # shortcut: trust-on-first-use host key, pin the AUR fingerprints if this matters
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n' > ~/.ssh/config
+      - name: Push changed packages
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          git diff --name-only "$BEFORE" "$AFTER" -- pkgs/ | cut -d/ -f2 | sort -u | while read -r pkg; do
+            [[ -d "pkgs/$pkg" ]] || continue  # deleted package
+            echo "::group::$pkg"
+            git subtree push --rejoin -P "pkgs/$pkg" "ssh://aur@aur.archlinux.org/$pkg.git" master
+            echo "::endgroup::"
+          done
+          git pull --no-rebase --no-edit origin main  # in case main moved meanwhile
+          git push origin HEAD:main
