@@ -15,12 +15,12 @@ source=("https://files.pythonhosted.org/packages/source/${_name::1}/$_name/${_na
 sha256sums=('7d0bf3e5a844780450d02969d72d9ddfd8b514d7d0393babd6dd53c8b746b6e4')
 
 build() {
-	cd "$_name-$pkgver"
+	cd "${_name//-/_}-$pkgver"
 	python -m build --wheel --no-isolation
 }
 
 package() {
-	cd "$_name-$pkgver"
+	cd "${_name//-/_}-$pkgver"
 	python -m installer --destdir="$pkgdir" dist/*.whl
 	install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
