@@ -1,7 +1,7 @@
 # Maintainer: Philipp A. <flying-sheep@web.de>
 
 pkgname=scanpy
-pkgver=1.11.5
+pkgver=1.13.0
 pkgrel=1
 pkgdesc='Single-Cell Analysis in Python'
 arch=(any)
@@ -48,7 +48,7 @@ optdepends=(
 )
 makedepends=(python-hatch python-hatch-vcs python-build python-installer python-wheel)
 source=("https://files.pythonhosted.org/packages/source/${pkgname::1}/$pkgname/$pkgname-$pkgver.tar.gz")
-sha256sums=('b2ef5476dfb1144b7dd0fae90b0198699c7988e6b27f083904150642c7ba6b89')
+sha256sums=('95592e6c6847b0cd62cb776eccabefec8700f3d8836be0c5601b5abdd9f0c89e')
 
 build() {
 	cd "$pkgname-$pkgver"
