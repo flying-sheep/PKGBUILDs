@@ -34,6 +34,12 @@ def switch-to-gh-pages [] {
     git switch -C gh-pages FETCH_HEAD
 }
 
+# Package file names the repo db references
+def db-filenames [db: path]: nothing -> list<string> {
+    if not ($db | path exists) { return [] } # first run
+    tar -xOf $db --wildcards '*/desc' | parse --regex '%FILENAME%\n(?<file>.+)' | get file
+}
+
 # Without `package`, use the packages built in the PR, else the ones built locally in `pkgs/<package>/`.
 def main [package: string = ""] {
     let owner = $env.GITHUB_REPOSITORY_OWNER
@@ -48,12 +54,20 @@ def main [package: string = ""] {
     if ($pkgs | is-empty) { return }
 
     switch-to-gh-pages
-    cp ...$pkgs .
     let db = $"($owner).db.tar.gz"
+    # a rebuild of a published version differs from it, so pacman would reject cached copies as corrupt
+    let published = db-filenames $db
+    for pkg in ($pkgs | path basename | where $it in $published) {
+        print $"::notice::($pkg) is already published, bump pkgrel to republish"
+    }
+    let pkgs = $pkgs | where ($it | path basename) not-in $published
+    if ($pkgs | is-empty) { return }
+
+    cp ...$pkgs .
     repo-add $db ...($pkgs | path basename)
 
     # delete package files the db no longer references (replaced versions)
-    let current = tar -xOf $db --wildcards '*/desc' | parse --regex '%FILENAME%\n(?<file>.+)' | get file
+    let current = db-filenames $db
     for f in (glob *.pkg.tar.* | path basename | where $it not-in $current) { rm --verbose $f }
 
     # GitHub Pages doesn’t serve symlinks
