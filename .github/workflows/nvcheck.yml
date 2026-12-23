@@ -7,6 +7,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: nu {0}
+
 jobs:
   nvcheck:
     runs-on: ubuntu-latest
@@ -14,13 +18,14 @@ jobs:
       image: archlinux # zizmor: ignore[unpinned-images]
     steps:
       # pyalpm needs libalpm; nvcheck calls makepkg and updpkgsums (pacman-contrib)
-      - run: pacman -Syu --noconfirm git base-devel pacman-contrib
+      - run: pacman -Syu --noconfirm git base-devel pacman-contrib nushell
+        shell: bash # nu isn’t installed yet
       - uses: actions/checkout@v7.0.1
         with: { fetch-depth: 0, filter: blob:none, persist-credentials: false }
       - name: Create unprivileged user # makepkg refuses to run as root
         run: |
           useradd -m builder
-          chown -R builder: "$GITHUB_WORKSPACE"
+          chown -R builder: $env.GITHUB_WORKSPACE
       - name: Configure git identity
         run: |
           runuser -u builder -- git config --global user.name "spencer-hobson[bot]"

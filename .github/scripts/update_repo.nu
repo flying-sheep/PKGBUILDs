@@ -1,0 +1,60 @@
+# Add the packages built in the PR that GITHUB_SHA was merged from to the pacman repo on gh-pages.
+# Runs in an archlinux container, in a checkout that can push.
+
+def download-pr-packages [repo: string, sha: string, dest: path]: nothing -> list<string> {
+    let head = gh api $"repos/($repo)/commits/($sha)/pulls" --jq '.[0].head.sha // empty' | str trim
+    if ($head | is-empty) {
+        print $"::notice::($sha) is not from a PR, nothing to add to the repo"
+        return []
+    }
+    let run_id = (
+        gh run list -R $repo -w upgpkg.yml -c $head -s success -L 1
+            --json databaseId --jq '.[0].databaseId // empty'
+        | str trim
+    )
+    if ($run_id | is-empty) {
+        print $"::error::no successful package build for PR head ($head)"
+        exit 1
+    }
+    gh run download -R $repo $run_id -n package -D $dest
+    glob ($dest | path join '*.pkg.tar.*')
+}
+
+def switch-to-gh-pages [] {
+    git config --global --add safe.directory $env.GITHUB_WORKSPACE
+    git config user.name 'github-actions[bot]'
+    git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+    try { git fetch --depth=1 origin gh-pages } catch {
+        # first run
+        git switch --orphan gh-pages
+        touch .nojekyll
+        return
+    }
+    git switch -C gh-pages FETCH_HEAD
+}
+
+def main [] {
+    let owner = $env.GITHUB_REPOSITORY_OWNER
+    let pkgs = download-pr-packages $env.GITHUB_REPOSITORY $env.GITHUB_SHA ($env.RUNNER_TEMP | path join pkgs)
+    if ($pkgs | is-empty) { return }
+
+    switch-to-gh-pages
+    cp ...$pkgs .
+    let db = $"($owner).db.tar.gz"
+    repo-add $db ...($pkgs | path basename)
+
+    # delete package files the db no longer references (replaced versions)
+    let current = tar -xOf $db --wildcards '*/desc' | parse --regex '%FILENAME%\n(?<file>.+)' | get file
+    for f in (glob *.pkg.tar.* | path basename | where $it not-in $current) { rm --verbose $f }
+
+    # GitHub Pages doesn’t serve symlinks
+    for link in [$"($owner).db" $"($owner).files"] {
+        let target = ls --long $link | get 0.target
+        rm $link
+        cp $target $link
+    }
+
+    git add -A
+    git commit -m $"Update packages from ($env.GITHUB_SHA)"
+    git push origin HEAD:gh-pages
+}
