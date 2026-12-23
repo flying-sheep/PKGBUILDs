@@ -6,12 +6,18 @@ on:
       - main
     paths:
       - "pkgs/**"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to push to the AUR and to build into the repo (directory in pkgs/)
+        required: true
+        type: string
 
 permissions: {}
 
 defaults:
   run:
-    shell: bash
+    shell: nu {0}
 
 concurrency:
   group: aur-push
@@ -21,8 +27,9 @@ jobs:
   push:
     runs-on: ubuntu-latest
     # skip the merge commit created by `git subtree push --rejoin`
-    if: ${{ !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
+    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
     steps:
+      - uses: hustcer/setup-nu@v3.30
       - name: Generate app token
         id: app-token
         uses: actions/create-github-app-token@v3.4.0
@@ -39,24 +46,57 @@ jobs:
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
-          git config user.name "spencer-hobson[bot]"
-          git config user.email "149329160+spencer-hobson[bot]@users.noreply.github.com"
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          git config user.name 'spencer-hobson[bot]'
+          git config user.email '149329160+spencer-hobson[bot]@users.noreply.github.com'
+          mkdir ~/.ssh
+          chmod 700 ~/.ssh
+          $"($env.AUR_SSH_PRIVATE_KEY)\n" | save ~/.ssh/aur
           chmod 600 ~/.ssh/aur
           # shortcut: trust-on-first-use host key, pin the AUR fingerprints if this matters
-          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
-          printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n' > ~/.ssh/config
-      - name: Push changed packages
+          ssh-keyscan aur.archlinux.org | save --append ~/.ssh/known_hosts
+          "Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n" | save --force ~/.ssh/config
+      - name: Push packages
         env:
+          PACKAGE: ${{ inputs.package }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          git diff --name-only "$BEFORE" "$AFTER" -- pkgs/ | cut -d/ -f2 | sort -u | while read -r pkg; do
-            [[ -d "pkgs/$pkg" ]] || continue  # deleted package
-            echo "::group::$pkg"
-            git subtree push --rejoin -P "pkgs/$pkg" "ssh://aur@aur.archlinux.org/$pkg.git" master
-            echo "::endgroup::"
-          done
-          git pull --no-rebase --no-edit origin main  # in case main moved meanwhile
+          let pkgs = if ($env.PACKAGE | is-not-empty) { [$env.PACKAGE] } else {
+            git diff --name-only $env.BEFORE $env.AFTER -- pkgs/ | lines | each { path split | get 1 } | uniq
+            | where {|pkg| $"pkgs/($pkg)" | path exists } # skip deleted packages
+          }
+          for pkg in $pkgs {
+            print $"::group::($pkg)"
+            git subtree push --rejoin -P $"pkgs/($pkg)" $"ssh://aur@aur.archlinux.org/($pkg).git" master
+            print "::endgroup::"
+          }
+          git pull --no-rebase --no-edit origin main # in case main moved meanwhile
           git push origin HEAD:main
+  repo:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux # zizmor: ignore[unpinned-images]
+      options: --privileged # same as upgpkg.yml, for building
+      volumes:
+        - /sys/fs/cgroup:/sys/fs/cgroup
+    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
+    permissions:
+      contents: write # push gh-pages
+      actions: read # download the PR’s build artifact
+      pull-requests: read # find the PR of the merge commit
+    steps:
+      - run: pacman -Syu --noconfirm git github-cli nushell
+        shell: bash
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: true # needed to push gh-pages
+      - name: Build package # when dispatched, else the PR’s build is used
+        if: ${{ inputs.package }}
+        run: nu .github/scripts/build.nu $"pkgs/($env.PACKAGE)"
+        env:
+          PACKAGE: ${{ inputs.package }}
+      - name: Add packages to the repo on gh-pages
+        run: nu .github/scripts/update_repo.nu $env.PACKAGE
+        env:
+          PACKAGE: ${{ inputs.package }}
+          GH_TOKEN: ${{ github.token }}
