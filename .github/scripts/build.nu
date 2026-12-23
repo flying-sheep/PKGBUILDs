@@ -48,16 +48,28 @@ def yay-install [...targets: string] {
 
 # yay targets to build from the AUR for `dep`: `dep` itself if pacman can’t resolve it
 # (yay then finds it, also by `provides`), else the AUR packages in its dependency tree
-# that our repo has, prefixed with `aur/` so their copies there get rebuilt and stay current.
+# that our repo has an older version of, prefixed with `aur/` so they get rebuilt.
 def aur-deps [dep: string]: nothing -> list<string> {
     let own = glob ($env.GITHUB_WORKSPACE | path join 'pkgs/*/.SRCINFO')
         | each { open --raw $in | parse --regex '(?m)^pkgname = (?<name>\S+)$' | get name }
         | flatten
-    try {
-        pacman -Sp --print-format '%r %n' $dep | lines | parse '{repo} {name}'
-        | where repo == $env.GITHUB_REPOSITORY_OWNER and name not-in $own
-        | each { $"aur/($in)" }
-    } catch {
-        [$dep]
+    let tree = try { pacman -Sp --print-format '%r %n %v' $dep | lines | parse '{repo} {name} {version}' } catch {
+        return [$dep]
     }
+    $tree
+    | where repo == $env.GITHUB_REPOSITORY_OWNER and name not-in $own
+    | outdated
+    | each { $"aur/($in)" }
+}
+
+# Names of the packages whose AUR version is newer than `version`
+def outdated []: table<name: string, version: string> -> list<string> {
+    let pkgs = $in
+    if ($pkgs | is-empty) { return [] }
+    let query = $pkgs | each { $"arg[]=($in.name | url encode)" } | str join '&'
+    let aur = http get $"https://aur.archlinux.org/rpc/v5/info?($query)" | get results | select Name Version
+    $pkgs
+    | join $aur name Name
+    | where { (vercmp $in.Version $in.version | into int) > 0 }
+    | get name
 }
