@@ -33,7 +33,7 @@ def main [pkgdir: path] {
     let deps = $srcinfo | parse --regex '(?m)^\s*(?:make|check)?depends(?:_x86_64)? = (?<dep>\S+)$' | get dep
     let aur_deps = $deps | each { aur-deps $in } | flatten | uniq
     # first, so pacman can resolve our repo’s packages that depend on them
-    if ($aur_deps | is-not-empty) { yay-install ...($aur_deps | each { $"aur/($in)" }) }
+    if ($aur_deps | is-not-empty) { yay-install ...$aur_deps }
     if ($deps | is-not-empty) { yay-install ...$deps }
 
     sudo -H -u builder makepkg --syncdeps --noconfirm
@@ -46,8 +46,9 @@ def yay-install [...targets: string] {
     sudo -H -u builder yay --sync --needed --noconfirm ...$targets
 }
 
-# Packages to build from the AUR for `dep`: all of it if pacman can’t resolve it,
-# else the AUR packages in its dependency tree that our repo has, so the copies there stay current.
+# yay targets to build from the AUR for `dep`: `dep` itself if pacman can’t resolve it
+# (yay then finds it, also by `provides`), else the AUR packages in its dependency tree
+# that our repo has, prefixed with `aur/` so their copies there get rebuilt and stay current.
 def aur-deps [dep: string]: nothing -> list<string> {
     let own = glob ($env.GITHUB_WORKSPACE | path join 'pkgs/*/.SRCINFO')
         | each { open --raw $in | parse --regex '(?m)^pkgname = (?<name>\S+)$' | get name }
@@ -55,8 +56,8 @@ def aur-deps [dep: string]: nothing -> list<string> {
     try {
         pacman -Sp --print-format '%r %n' $dep | lines | parse '{repo} {name}'
         | where repo == $env.GITHUB_REPOSITORY_OWNER and name not-in $own
-        | get name
+        | each { $"aur/($in)" }
     } catch {
-        [($dep | str replace --regex '[<>=].*' '')]
+        [$dep]
     }
 }

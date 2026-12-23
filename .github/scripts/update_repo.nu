@@ -65,6 +65,7 @@ def main [package: string = ""] {
 
     cp ...$pkgs .
     repo-add $db ...($pkgs | path basename)
+    for old in (glob *.old) { rm $old } # repo-add’s backups of the previous db
 
     # delete package files the db no longer references (replaced versions)
     let current = db-filenames $db
