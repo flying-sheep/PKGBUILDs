@@ -6,6 +6,12 @@ on:
       - main
     paths:
       - "pkgs/**"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to push to the AUR and to build into the repo (directory in pkgs/)
+        required: true
+        type: string
 
 permissions: {}
 
@@ -21,7 +27,7 @@ jobs:
   push:
     runs-on: ubuntu-latest
     # skip the merge commit created by `git subtree push --rejoin`
-    if: ${{ !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
+    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
     steps:
       - uses: hustcer/setup-nu@v3.30
       - name: Generate app token
@@ -49,14 +55,17 @@ jobs:
           # shortcut: trust-on-first-use host key, pin the AUR fingerprints if this matters
           ssh-keyscan aur.archlinux.org | save --append ~/.ssh/known_hosts
           "Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n" | save --force ~/.ssh/config
-      - name: Push changed packages
+      - name: Push packages
         env:
+          PACKAGE: ${{ inputs.package }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
-          let pkgs = git diff --name-only $env.BEFORE $env.AFTER -- pkgs/ | lines | each { path split | get 1 } | uniq
+          let pkgs = if ($env.PACKAGE | is-not-empty) { [$env.PACKAGE] } else {
+            git diff --name-only $env.BEFORE $env.AFTER -- pkgs/ | lines | each { path split | get 1 } | uniq
+            | where {|pkg| $"pkgs/($pkg)" | path exists } # skip deleted packages
+          }
           for pkg in $pkgs {
-            if not ($"pkgs/($pkg)" | path exists) { continue } # deleted package
             print $"::group::($pkg)"
             git subtree push --rejoin -P $"pkgs/($pkg)" $"ssh://aur@aur.archlinux.org/($pkg).git" master
             print "::endgroup::"
@@ -67,7 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: archlinux # zizmor: ignore[unpinned-images]
-    if: ${{ !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
+      options: --privileged # same as upgpkg.yml, for building
+      volumes:
+        - /sys/fs/cgroup:/sys/fs/cgroup
+    if: ${{ github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Split ''pkgs/') }}
     permissions:
       contents: write # push gh-pages
       actions: read # download the PR’s build artifact
@@ -78,7 +90,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: true # needed to push gh-pages
-      - name: Add the PR’s packages to the repo on gh-pages
-        run: nu .github/scripts/update_repo.nu
+      - name: Build package # when dispatched, else the PR’s build is used
+        if: ${{ inputs.package }}
+        run: nu .github/scripts/build.nu $"pkgs/($env.PACKAGE)"
         env:
+          PACKAGE: ${{ inputs.package }}
+      - name: Add packages to the repo on gh-pages
+        run: nu .github/scripts/update_repo.nu $env.PACKAGE
+        env:
+          PACKAGE: ${{ inputs.package }}
           GH_TOKEN: ${{ github.token }}

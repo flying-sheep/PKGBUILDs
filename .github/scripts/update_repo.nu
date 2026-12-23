@@ -24,6 +24,7 @@ def switch-to-gh-pages [] {
     git config --global --add safe.directory $env.GITHUB_WORKSPACE
     git config user.name 'github-actions[bot]'
     git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+    git clean -ffdx # build output must not end up on gh-pages
     try { git fetch --depth=1 origin gh-pages } catch {
         # first run
         git switch --orphan gh-pages
@@ -33,9 +34,17 @@ def switch-to-gh-pages [] {
     git switch -C gh-pages FETCH_HEAD
 }
 
-def main [] {
+# Without `package`, use the packages built in the PR, else the ones built locally in `pkgs/<package>/`.
+def main [package: string = ""] {
     let owner = $env.GITHUB_REPOSITORY_OWNER
-    let pkgs = download-pr-packages $env.GITHUB_REPOSITORY $env.GITHUB_SHA ($env.RUNNER_TEMP | path join pkgs)
+    let dest = $env.RUNNER_TEMP | path join pkgs
+    let pkgs = if ($package | is-empty) {
+        download-pr-packages $env.GITHUB_REPOSITORY $env.GITHUB_SHA $dest
+    } else {
+        mkdir $dest
+        cp ...(glob $"pkgs/($package)/*.pkg.tar.*") $dest # out of the way of `git clean`
+        glob ($dest | path join '*.pkg.tar.*')
+    }
     if ($pkgs | is-empty) { return }
 
     switch-to-gh-pages
