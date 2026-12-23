@@ -26,12 +26,38 @@ def main [pkgdir: path] {
         exit 1
     }
 
-    # install deps with yay so AUR ones work too (own repo ones come from pacman)
+    # install deps with yay so AUR ones work too
     git clone https://aur.archlinux.org/yay-bin.git /tmp/yay
     chown -R builder /tmp/yay
     do { cd /tmp/yay; sudo -H -u builder makepkg --syncdeps --install --noconfirm }
     let deps = $srcinfo | parse --regex '(?m)^\s*(?:make|check)?depends(?:_x86_64)? = (?<dep>\S+)$' | get dep
-    if ($deps | is-not-empty) { sudo -H -u builder yay --sync --needed --noconfirm ...$deps }
+    let aur_deps = $deps | each { aur-deps $in } | flatten | uniq
+    # first, so pacman can resolve our repo’s packages that depend on them
+    if ($aur_deps | is-not-empty) { yay-install ...$aur_deps }
+    if ($deps | is-not-empty) { yay-install ...$deps }
 
     sudo -H -u builder makepkg --syncdeps --noconfirm
+    # publish the AUR deps yay built along with the package, so pacman can install it from our repo
+    let built_deps = glob /home/builder/.cache/yay/*/*.pkg.tar.*
+    if ($built_deps | is-not-empty) { cp ...$built_deps . }
+}
+
+def yay-install [...targets: string] {
+    sudo -H -u builder yay --sync --needed --noconfirm ...$targets
+}
+
+# yay targets to build from the AUR for `dep`: `dep` itself if pacman can’t resolve it
+# (yay then finds it, also by `provides`), else the AUR packages in its dependency tree
+# that our repo has, prefixed with `aur/` so their copies there get rebuilt and stay current.
+def aur-deps [dep: string]: nothing -> list<string> {
+    let own = glob ($env.GITHUB_WORKSPACE | path join 'pkgs/*/.SRCINFO')
+        | each { open --raw $in | parse --regex '(?m)^pkgname = (?<name>\S+)$' | get name }
+        | flatten
+    try {
+        pacman -Sp --print-format '%r %n' $dep | lines | parse '{repo} {name}'
+        | where repo == $env.GITHUB_REPOSITORY_OWNER and name not-in $own
+        | each { $"aur/($in)" }
+    } catch {
+        [$dep]
+    }
 }
