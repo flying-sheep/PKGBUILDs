@@ -7,7 +7,8 @@
 
 Manual fallback: `git pull && hatch run pkg-push $changed_package`
 
-To use the repo, add this to `/etc/pacman.conf` (packages are unsigned):
+To use the repo, add this to `/etc/pacman.conf` (packages are unsigned).
+It also contains the AUR packages they depend on, rebuilt whenever one of ours is.
 
 ```ini
 [flying-sheep]
