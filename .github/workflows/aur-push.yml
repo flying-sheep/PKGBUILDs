@@ -32,7 +32,7 @@ jobs:
       - uses: hustcer/setup-nu@v3.30
       - name: Generate app token
         id: app-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           permission-contents: write
           client-id: ${{ secrets.NVCHECK_APP_ID }}
